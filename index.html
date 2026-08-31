@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MINEGUARD AI — Underground Mine Safety Simulation</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#00b4d8; --muted:#94a3b8;
+      --danger:#ff6b6b; --ok:#7ef085; --glass: rgba(255,255,255,0.03);
+      --glass-2: rgba(255,255,255,0.02);
+      --glass-3: rgba(255,255,255,0.06);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;margin:0;background:
+      linear-gradient(180deg,#071424 0%, #07192a 50%, #081524 100%); color:#e6eef8;}
+    .app{
+      display:grid;
+      grid-template-columns: 1fr 420px;
+      gap:18px;
+      padding:20px;
+      height:100vh;
+      box-sizing:border-box;
+    }
+    header{
+      grid-column:1/-1;
+      display:flex;align-items:center;gap:16px;padding:12px 18px;border-radius:10px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.05));
+      box-shadow: 0 6px 20px rgba(2,6,23,0.6);
+    }
+    .logo{
+      width:48px;height:48px;border-radius:8px;
+      background:linear-gradient(135deg,var(--accent),#6b46ff);
+      display:flex;align-items:center;justify-content:center;font-weight:700;color:#051023;
+      box-shadow: 0 6px 18px rgba(11,180,216,0.08), inset 0 -6px 18px rgba(255,255,255,0.06);
+    }
+    h1{font-size:18px;margin:0}
+    .subtitle{font-size:12px;color:var(--muted);margin-top:3px}
+    .panel{
+      background: linear-gradient(180deg,var(--card), rgba(8,12,20,0.7));
+      border-radius:12px;padding:14px;box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+      border:1px solid rgba(255,255,255,0.03);
+    }
+
+    /* Layout */
+    .map-area{display:flex;flex-direction:column;gap:12px;}
+    .view{
+      display:flex;gap:12px;
+    }
+    #mapCard{flex:1;min-height:520px;padding:12px;display:flex;flex-direction:column;}
+    #mapCanvas{background:linear-gradient(180deg,#0a0f18,#071323);border-radius:8px;border:1px solid rgba(255,255,255,0.03);}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    button{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.08));border:1px solid rgba(255,255,255,0.03);
+      color:#e6eef8;padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
+    button.ghost{background:transparent;border:1px dashed rgba(255,255,255,0.04);color:var(--muted)}
+    button.danger{background:linear-gradient(180deg,var(--danger),#ff4b4b);color:#081018}
+    button.primary{background:linear-gradient(180deg,var(--accent),#6b46ff);color:#041223}
+    .right{display:flex;flex-direction:column;gap:12px}
+    .card-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .kpi{padding:10px;border-radius:8px;background:var(--glass);border:1px solid rgba(255,255,255,0.02)}
+    .kpi .label{font-size:12px;color:var(--muted)} .kpi .value{font-weight:700;font-size:16px;margin-top:6px}
+    .list{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto;padding-right:6px}
+    .item{display:flex;justify-content:space-between;gap:8px;padding:8px;border-radius:8px;background:var(--glass-2);align-items:center}
+    .badge{padding:6px 8px;border-radius:999px;font-weight:700;font-size:12px}
+    .risk-high{background:linear-gradient(90deg,#ff8b8b,#ff4b4b);color:#081018}
+    .risk-med{background:linear-gradient(90deg,#ffd580,#ffb44d);color:#111}
+    .risk-low{background:linear-gradient(90deg,#b2f5d3,#7ef085);color:#071018}
+
+    /* map legend */
+    .legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+    .legend .sw{display:flex;align-items:center;gap:6px;font-size:13px}
+    .sw .dot{width:12px;height:12px;border-radius:3px}
+
+    /* logs */
+    .logs{font-family:monospace;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));padding:10px;border-radius:8px;max-height:140px;overflow:auto;font-size:12px;color:var(--muted)}
+    footer{grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px;margin-top:6px}
+
+    /* small screens */
+    @media (max-width:1100px){
+      .app{grid-template-columns:1fr; padding:12px}
+      #mapCard{min-height:420px}
+    }
+
+    /* nice scrollbar for lists */
+    .list::-webkit-scrollbar, .logs::-webkit-scrollbar {height:6px;width:6px}
+    .list::-webkit-scrollbar-thumb, .logs::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.04);border-radius:6px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">MG</div>
+      <div>
+        <h1>MINEGUARD AI — Underground Mine Safety, Monitoring and Rescue System</h1>
+        <div class="subtitle">Interactive simulation — map, rover, sensors, AI risk assessment & rescue planning</div>
+      </div>
+    </header>
+
+    <div id="mapCard" class="panel map-area">
+      <div class="card-title">
+        <div style="display:flex;flex-direction:column">
+          <strong>Interactive Mine Map</strong>
+          <span class="subtitle">Click survivors for details · scroll to zoom · drag to pan</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="legend">
+            <div class="sw"><div class="dot" style="background:#9be7ff"></div>Rover</div>
+            <div class="sw"><div class="dot" style="background:#7ef085"></div>Survivor safe</div>
+            <div class="sw"><div class="dot" style="background:#ffd166"></div>Survivor urgent</div>
+            <div class="sw"><div class="dot" style="background:#ff6b6b"></div>Hazard</div>
+          </div>
+        </div>
+      </div>
+
+      <canvas id="mapCanvas" width="960" height="640" style="flex:1;border-radius:8px"></canvas>
+
+      <div class="controls">
+        <button id="startSim" class="primary">Start Simulation</button>
+        <button id="pauseSim" class="ghost">Pause</button>
+        <button id="resetSim" class="ghost">Reset</button>
+        <button id="scanBtn">Scan for Survivors</button>
+        <button id="sendRover">Send Rover to Selected</button>
+
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button id="scenarioGas" class="danger">Simulate Gas Leak</button>
+          <button id="scenarioCollapse" class="danger">Simulate Collapse</button>
+          <button id="scenarioFlood" class="danger">Simulate Flood</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="panel">
+        <div class="card-title"><strong>Live Dashboard</strong><span class="subtitle">Real-time sensor & rover telemetry</span></div>
+        <div class="kpi-row">
+          <div class="kpi"><div class="label">Gas Index (avg)</div><div id="gasAvg" class="value">—</div></div>
+          <div class="kpi"><div class="label">Temperature</div><div id="tempAvg" class="value">—</div></div>
+          <div class="kpi"><div class="label">Humidity</div><div id="humAvg" class="value">—</div></div>
+        </div>
+        <div style="height:10px"></div>
+        <div class="kpi-row">
+          <div class="kpi"><div class="label">Rover Status</div><div id="roverStatus" class="value">Idle</div></div>
+          <div class="kpi"><div class="label">Active Survivors</div><div id="survivorCount" class="value">—</div></div>
+          <div class="kpi"><div class="label">Active Hazards</div><div id="hazardCount" class="value">—</div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="card-title"><strong>Survivor Priority Ranking</strong><span class="subtitle">AI-driven</span></div>
+        <div id="survivorList" class="list"></div>
+      </div>
+
+      <div class="panel">
+        <div class="card-title"><strong>Safe Route Recommendation</strong><span class="subtitle">From Entrance</span></div>
+        <div id="routeInfo" style="font-size:13px;color:var(--muted);padding:6px 0">Select a survivor to compute route.</div>
+      </div>
+
+      <div class="panel">
+        <div class="card-title"><strong>System Logs</strong></div>
+        <div id="logs" class="logs"></div>
+      </div>
+    </div>
+
+    <footer class="subtitle">Designed for SIH Hackathon — Client-side simulation for demo & evaluation</footer>
+  </div>
+
+<script>
+/* ----------------------------
+  MINEGUARD AI — Single-file simulation
+   - Grid-based mine map
+   - Sensors: gas, temp, humidity
+   - Hazards: collapse, flood
+   - Survivors with vitals & ranking
+   - A* pathfinding & rover simulation
+   - UI: map canvas, dashboard, logs, scenario buttons
+---------------------------- */
+
+(() => {
+  // CONFIG
+  const COLS = 40, ROWS = 30;
+  const CELL = 24; // base cell size (canvas scaling will handle)
+  const CANVAS_W = COLS*CELL, CANVAS_H = ROWS*CELL;
+  const ENTRANCE = {x:0, y: Math.floor(ROWS/2)};
+  const SIM_INTERVAL = 800; // ms
+  // state
+  let grid = []; // 0=open,1=wall,2=collapsed
+  let gasMap = []; // 0..100
+  let tempMap = []; // degrees c
+  let humMap = []; // %
+  let waterMap = []; // water depth 0..1
+  let survivors = []; // {id,x,y,health,oxygen,trappedAt,detected}
+  let rover = {x:ENTRANCE.x, y:ENTRANCE.y, px:ENTRANCE.x + 0.5, py:ENTRANCE.y + 0.5, path:[], moving:false, speed:0.6};
+  let hazards = {collapses:0,floods:0,gasLeaks:0};
+  let selectedSurvivor = null;
+  let running = false;
+  let logs = [];
+  // canvas / view controls
+  const canvas = document.getElementById('mapCanvas');
+  canvas.width = Math.min(CANVAS_W, 960);
+  canvas.height = Math.min(CANVAS_H, 640);
+  const ctx = canvas.getContext('2d', { alpha: true });
+  let view = {scale: Math.min(canvas.width / CANVAS_W, canvas.height / CANVAS_H), offsetX:0, offsetY:0, dragging:false, lastX:0, lastY:0};
+
+  // initialize DOM
+  const gasAvgEl = document.getElementById('gasAvg');
+  const tempAvgEl = document.getElementById('tempAvg');
+  const humAvgEl = document.getElementById('humAvg');
+  const roverStatusEl = document.getElementById('roverStatus');
+  const survivorCountEl = document.getElementById('survivorCount');
+  const hazardCountEl = document.getElementById('hazardCount');
+  const survivorListEl = document.getElementById('survivorList');
+  const routeInfoEl = document.getElementById('routeInfo');
+  const logsEl = document.getElementById('logs');
+
+  // buttons
+  document.getElementById('startSim').onclick = () => { running = true; logEvent('Simulation started'); }
+  document.getElementById('pauseSim').onclick = () => { running = false; logEvent('Simulation paused'); }
+  document.getElementById('resetSim').onclick = () => { running = false; resetSimulation(); logEvent('Simulation reset'); }
+  document.getElementById('scanBtn').onclick = () => { scanForSurvivors(); logEvent('Manual scan performed'); }
+  document.getElementById('sendRover').onclick = () => { if(selectedSurvivor) sendRoverTo(selectedSurvivor); }
+  document.getElementById('scenarioGas').onclick = () => { scenarioGasLeak(); }
+  document.getElementById('scenarioCollapse').onclick = () => { scenarioCollapse(); }
+  document.getElementById('scenarioFlood').onclick = () => { scenarioFlood(); }
+
+  // map interaction: pan & zoom
+  canvas.addEventListener('wheel', (e)=>{
+    e.preventDefault();
+    const old = view.scale;
+    const delta = e.deltaY>0 ? 0.9 : 1.12;
+    view.scale = Math.max(0.4, Math.min(2.5, view.scale * delta));
+    // maintain pointer focus
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const wx = (mx - view.offsetX) / old, wy = (my - view.offsetY) / old;
+    view.offsetX = mx - wx * view.scale;
+    view.offsetY = my - wy * view.scale;
+    render();
+  });
+  canvas.addEventListener('mousedown', (e)=>{
+    view.dragging = true; view.lastX = e.clientX; view.lastY = e.clientY;
+  });
+  window.addEventListener('mousemove', (e)=>{
+    if(view.dragging){
+      view.offsetX += e.clientX - view.lastX; view.offsetY += e.clientY - view.lastY;
+      view.lastX = e.clientX; view.lastY = e.clientY;
+      render();
+    }
+  });
+  window.addEventListener('mouseup', ()=> view.dragging = false);
+
+  // click to select survivors / toggle obstacles
+  canvas.addEventListener('click', (e)=>{
+    const pos = screenToGrid(e.clientX, e.clientY);
+    if(!pos) return;
+    const s = findSurvivorAt(pos.x,pos.y);
+    if(s){ selectedSurvivor = s; showRouteFor(s); logEvent('Selected survivor '+s.id); render(); return; }
+    // toggle wall (manual)
+    if(grid[pos.y][pos.x] === 1) { grid[pos.y][pos.x]=0; logEvent(`Cleared obstruction at ${pos.x},${pos.y}`); } else { grid[pos.y][pos.x]=1; logEvent(`Placed obstruction at ${pos.x},${pos.y}`); }
+    render();
+  });
+
+  // utility: map <-> screen
+  function gridToScreen(cx,cy){
+    const x = cx*CELL*view.scale + view.offsetX;
+    const y = cy*CELL*view.scale + view.offsetY;
+    return {x,y};
+  }
+  function screenToGrid(clientX,clientY){
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left, my = clientY - rect.top;
+    const gx = Math.floor((mx - view.offsetX) / (CELL*view.scale));
+    const gy = Math.floor((my - view.offsetY) / (CELL*view.scale));
+    if(gx<0||gy<0||gx>=COLS||gy>=ROWS) return null;
+    return {x:gx,y:gy};
+  }
+
+  // initialization & reset
+  function resetSimulation(){
+    grid = []; gasMap = []; tempMap = []; humMap = []; waterMap = [];
+    survivors = []; hazards = {collapses:0,floods:0,gasLeaks:0};
+    selectedSurvivor = null;
+    rover = {x:ENTRANCE.x, y:ENTRANCE.y, px:ENTRANCE.x+0.5, py:ENTRANCE.y+0.5, path:[], moving:false, speed:0.6};
+    view.scale = Math.min(canvas.width / CANVAS_W, canvas.height / CANVAS_H); view.offsetX = 0; view.offsetY=0;
+    // generate base map: mostly open corridors with some walls
+    for(let r=0;r<ROWS;r++){
+      grid[r]=[];
+      gasMap[r]=[]; tempMap[r]=[]; humMap[r]=[]; waterMap[r]=[];
+      for(let c=0;c<COLS;c++){
+        // outer walls
+        if(c===0 || r===0 || r===ROWS-1 || c===COLS-1) { grid[r][c]=1; } 
+        else {
+          const density = Math.random();
+          grid[r][c] = density < 0.12 ? 1 : 0; // some random walls
+        }
+        // sensors base
+        gasMap[r][c] = 5 + Math.random()*4; // low baseline
+        tempMap[r][c] = 18 + Math.random()*4; // degrees Celsius
+        humMap[r][c] = 40 + Math.random()*8;
+        waterMap[r][c] = 0;
+      }
+    }
+    // carve some main tunnels for guaranteed connectivity
+    for(let r=Math.floor(ROWS*0.3); r<=Math.floor(ROWS*0.7); r++){
+      grid[r][Math.floor(COLS*0.15)] = 0;
+      grid[r][Math.floor(COLS*0.3)] = 0;
+    }
+    for(let c=1;c<COLS-2;c++){
+      grid[Math.floor(ROWS*0.45)][c]=0;
+      grid[Math.floor(ROWS*0.65)][c]=0;
+    }
+    // create random open pockets
+    for(let i=0;i<90;i++){
+      const rx = 3 + Math.floor(Math.random()*(COLS-6));
+      const ry = 3 + Math.floor(Math.random()*(ROWS-6));
+      for(let yy=ry; yy<ry+2+Math.floor(Math.random()*3); yy++){
+        for(let xx=rx; xx<rx+2+Math.floor(Math.random()*3); xx++){
+          grid[yy][xx] = 0;
+        }
+      }
+    }
+    // ensure entrance cell open
+    grid[ENTRANCE.y][ENTRANCE.x] = 0;
+
+    // create survivors
+    const count = 6 + Math.floor(Math.random()*5);
+    for(let i=0;i<count;i++){
+      let x,y,tries=0;
+      do {
+        x = 2 + Math.floor(Math.random()*(COLS-4));
+        y = 2 + Math.floor(Math.random()*(ROWS-4));
+        tries++;
+      } while((grid[y][x] !== 0 || (Math.abs(x-ENTRANCE.x)<4 && Math.abs(y-ENTRANCE.y)<4)) && tries<200);
+      survivors.push({
+        id: 'S'+(1000+i),
+        x,y,
+        health: 40 + Math.floor(Math.random()*60), // 0..100
+        oxygen: 40 + Math.floor(Math.random()*50),
+        trappedAt: Date.now() - Math.floor(Math.random()*30*60*1000),
+        detected: false
+      });
+    }
+    logEvent('Map generated, survivors placed: '+survivors.length);
+    updateUI();
+    render();
+  }
+
+  // find survivor at cell
+  function findSurvivorAt(x,y){
+    return survivors.find(s => s.x===x && s.y===y);
+  }
+
+  // logging
+  function logEvent(msg){
+    const t = new Date().toLocaleTimeString();
+    logs.unshift(`[${t}] ${msg}`);
+    if(logs.length>200) logs.pop();
+    renderLogs();
+  }
+  function renderLogs(){ logsEl.innerText = logs.join('\n'); }
+
+  // simulation update
+  function stepSimulation(){
+    // sensors random walk + diffusion across neighbors
+    const newGas = JSON.parse(JSON.stringify(gasMap));
+    const newTemp = JSON.parse(JSON.stringify(tempMap));
+    const newHum = JSON.parse(JSON.stringify(humMap));
+    for(let y=1;y<ROWS-1;y++){
+      for(let x=1;x<COLS-1;x++){
+        let v = gasMap[y][x];
+        // nearby gas diffusion
+        const neighbors = [[1,0],[-1,0],[0,1],[0,-1]];
+        for(const d of neighbors){
+          v += (gasMap[y+d[1]][x+d[0]] - gasMap[y][x])*0.06;
+        }
+        // small random drift
+        v += (Math.random()-0.5)*0.7;
+        // increase around gas leak markers (we'll mark gas leaks by high gasMap elsewhere)
+        newGas[y][x] = Math.max(0, Math.min(120, v));
+
+        // temp/hum wander
+        newTemp[y][x] = Math.max(-5, Math.min(60, tempMap[y][x] + (Math.random()-0.5)*0.3));
+        newHum[y][x] = Math.max(5, Math.min(100, humMap[y][x] + (Math.random()-0.5)*0.5));
+      }
+    }
+    gasMap = newGas; tempMap = newTemp; humMap = newHum;
+
+    // survivors: vitals degrade over time depending on local hazards
+    survivors.forEach(s => {
+      const g = gasMap[s.y][s.x];
+      const w = waterMap[s.y][s.x];
+      const t = tempMap[s.y][s.x];
+      // oxygen drop faster if gas high or flooded
+      s.oxygen -= (0.08 + (g>40? (g-40)/400 : 0) + (w>0? w*0.6:0)) * (SIM_INTERVAL/1000*1.5);
+      // health drops if oxygen low or high temp or high gas or flooded
+      let damage = 0;
+      if(s.oxygen < 20) damage += (20 - s.oxygen)/20 * 0.6;
+      if(g > 80) damage += (g-80)/80 * 0.6;
+      if(t > 40) damage += (t-40)/40 * 0.5;
+      if(w > 0.4) damage += w * 0.9;
+      s.health -= damage * (SIM_INTERVAL/1000 * 1.2);
+      s.oxygen = Math.max(0, s.oxygen);
+      s.health = Math.max(0, s.health);
+    });
+
+    // rover movement along path
+    if(rover.path && rover.path.length>0){
+      rover.moving = true;
+      const target = rover.path[0];
+      const dx = (target.x + 0.5) - rover.px;
+      const dy = (target.y + 0.5) - rover.py;
+      const dist = Math.hypot(dx,dy);
+      // speed reduced by water at current cell
+      const water = waterMap[Math.max(0,Math.min(ROWS-1, Math.floor(rover.py)))][Math.max(0,Math.min(COLS-1, Math.floor(rover.px)))];
+      const speed = rover.speed * (1 - Math.min(0.7, water));
+      if(dist < 0.08){
+        rover.px = target.x + 0.5; rover.py = target.y + 0.5; rover.x = target.x; rover.y = target.y;
+        rover.path.shift();
+      } else {
+        rover.px += dx / dist * speed * (SIM_INTERVAL/1000*4);
+        rover.py += dy / dist * speed * (SIM_INTERVAL/1000*4);
+        rover.x = Math.floor(rover.px); rover.y = Math.floor(rover.py);
+      }
+      // if we reached a survivor cell, "rescue" if detected and health>0
+      const reached = survivors.find(s => s.x === rover.x && s.y === rover.y && s.health > 0);
+      if(reached){
+        logEvent(`Rover reached ${reached.id} — health:${Math.round(reached.health)} oxygen:${Math.round(reached.oxygen)}`);
+        // apply minor health improvement to simulate aid
+        reached.health = Math.min(100, reached.health + 12);
+        reached.oxygen = Math.min(100, reached.oxygen + 18);
+        // mark rescued if now good
+        if(reached.health > 80) {
+          reached.rescued = true;
+          logEvent(`${reached.id} marked as rescued`);
+          // remove from active path list
+        }
+      }
+    } else {
+      rover.moving = false;
+    }
+
+    // detect collapsed tiles (mark as walls in grid)
+    // hazards can progress: flood can spread slowly
+    floodSpread();
+
+    // update UI & map
+    updateUI();
+    render();
+  }
+
+  // flood spread logic
+  function floodSpread(){
+    // simple spread: water in any cell spreads small portion to neighbors if not 
